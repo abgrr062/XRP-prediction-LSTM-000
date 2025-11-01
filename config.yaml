@@ -1,0 +1,43 @@
+system:
+  name: "APIS"
+  mode: "production"  # or "development", "testing"
+
+brain:
+  meta_learning_rate: 0.001
+  exploration_rate: 0.1
+  memory_size: 10000
+
+architecture:
+  initial_config: "transformer"
+  search_strategy: "evolutionary"
+  max_parameters: 5_000_000
+  pruning_threshold: 0.01
+
+learning:
+  batch_size: 256
+  gradient_clip: 1.0
+  uncertainty_samples: 100
+  adversarial_strength: 0.3
+
+data:
+  sources:
+    - name: "primary"
+      type: "rest_api"
+      url: "${PRIMARY_API}"
+      priority: 1
+    - name: "secondary"
+      type: "websocket"
+      url: "${SECONDARY_WS}"
+      priority: 2
+  update_frequency: "3m"
+  lookback_window: "7d"
+
+prediction:
+  horizons: ["1m", "5m", "15m", "1h", "4h", "1d"]
+  confidence_threshold: 0.7
+  uncertainty_method: "conformal"
+
+validation:
+  backtesting_window: "30d"
+  walk_forward_steps: 100
+  stress_test_scenarios: 50
