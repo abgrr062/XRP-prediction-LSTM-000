@@ -1,60 +1,56 @@
 import pandas as pd
 
-class IntelligentDataSynthesis:
+def add_technical_indicators(data: pd.DataFrame) -> pd.DataFrame:
     """
-    Understands data, doesn't just process it.
+    Adds technical indicators to the financial data.
 
-    Goes beyond cleaning to reasoning:
-    - What does this data mean?
-    - What's the causal structure?
-    - What's leading vs lagging?
-    - What's signal vs noise?
+    Args:
+        data: A pandas DataFrame with at least 'High', 'Low', 'Close', and 'Volume' columns.
+
+    Returns:
+        A pandas DataFrame with the added technical indicators.
     """
+    # Simple Moving Average (SMA)
+    data['SMA_10'] = data['Close'].rolling(window=10).mean()
+    data['SMA_30'] = data['Close'].rolling(window=30).mean()
 
-    def analyze_data_semantics(self, data: pd.DataFrame):
-        """
-        Deep understanding of what data represents.
-        Build knowledge graph of relationships.
-        """
+    # Exponential Moving Average (EMA)
+    data['EMA_10'] = data['Close'].ewm(span=10, adjust=False).mean()
+    data['EMA_30'] = data['Close'].ewm(span=30, adjust=False).mean()
 
-        # Get data types
-        data_types = data.dtypes
+    # Relative Strength Index (RSI)
+    delta = data['Close'].diff()
+    gain = (delta.where(delta > 0, 0)).rolling(window=14).mean()
+    loss = (-delta.where(delta < 0, 0)).rolling(window=14).mean()
+    rs = gain / loss
+    data['RSI'] = 100 - (100 / (1 + rs))
 
-        # Get summary statistics
-        summary_stats = data.describe()
+    # Moving Average Convergence Divergence (MACD)
+    ema_12 = data['Close'].ewm(span=12, adjust=False).mean()
+    ema_26 = data['Close'].ewm(span=26, adjust=False).mean()
+    data['MACD'] = ema_12 - ema_26
+    data['MACD_signal'] = data['MACD'].ewm(span=9, adjust=False).mean()
 
-        # Get correlations
-        correlations = data.corr()
+    # Bollinger Bands
+    data['BB_middle'] = data['Close'].rolling(window=20).mean()
+    data['BB_std'] = data['Close'].rolling(window=20).std()
+    data['BB_upper'] = data['BB_middle'] + (data['BB_std'] * 2)
+    data['BB_lower'] = data['BB_middle'] - (data['BB_std'] * 2)
 
-        return {
-            "data_types": data_types,
-            "summary_stats": summary_stats,
-            "correlations": correlations
-        }
+    # Clean up the data by dropping rows with NaN values
+    data.dropna(inplace=True)
 
-    def discover_features(self, data, target):
-        """
-        Automatic feature engineering through:
-        - Genetic programming
-        - Neural architecture search
-        - Causal discovery
+    return data
 
-        Creates features humans wouldn't think of.
-        """
-        from sklearn.preprocessing import PolynomialFeatures
+if __name__ == '__main__':
+    # Example usage with the data fetching function from streams.py
+    from apis.data.streams import get_ripple_data
 
-        poly = PolynomialFeatures(degree=2, interaction_only=True, include_bias=False)
+    # Fetch the data
+    ripple_data = get_ripple_data('2023-01-01')
 
-        # Get the feature names
-        feature_names = data.columns
+    # Add technical indicators
+    processed_data = add_technical_indicators(ripple_data)
 
-        # Fit and transform the data
-        new_features = poly.fit_transform(data)
-
-        # Get the new feature names
-        new_feature_names = poly.get_feature_names_out(feature_names)
-
-        # Create a new dataframe with the new features
-        new_data = pd.DataFrame(new_features, columns=new_feature_names)
-
-        return new_data
+    print(processed_data.head())
+    print(f"\nData shape: {processed_data.shape}")

@@ -7,11 +7,12 @@ class MetaController:
     Chooses actions based on a learned Q-table to maximize long-term rewards.
     """
 
-    def __init__(self, actions, learning_rate=0.1, reward_decay=0.95, e_greedy=0.9):
+    def __init__(self, actions, learning_rate=0.1, reward_decay=0.95, e_greedy=0.95, e_greedy_decay=0.99):
         self.actions = actions  # a list
         self.lr = learning_rate
         self.gamma = reward_decay
         self.epsilon = e_greedy
+        self.epsilon_decay = e_greedy_decay
         self.q_table = pd.DataFrame(columns=self.actions, dtype=np.float64)
 
     def choose_action(self, observation):
@@ -28,6 +29,10 @@ class MetaController:
         else:
             # choose random action
             action = np.random.choice(self.actions)
+
+        # Decay epsilon
+        self.epsilon *= self.epsilon_decay
+
         return action
 
     def learn(self, s, a, r, s_):

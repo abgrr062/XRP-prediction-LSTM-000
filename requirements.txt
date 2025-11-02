@@ -12,3 +12,5 @@ aiohttp>=3.9.0
 hmmlearn>=0.3.0
 torch>=2.1.0
 sentence-transformers>=2.2.2
+Historic-Crypto==0.1.6
+yfinance>=0.1.70

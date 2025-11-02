@@ -1,130 +1,121 @@
-import time
 import pandas as pd
 import numpy as np
 import torch
 import torch.nn as nn
 import torch.optim as optim
+from sklearn.model_selection import TimeSeriesSplit
+from sklearn.preprocessing import MinMaxScaler
 
 from apis.core.brain import MetaController
 from apis.core.architecture import AdaptiveNeuralArchitecture
-from apis.core.memory import AdaptiveMemory
-from apis.intelligence.causal_engine import CausalDiscoveryEngine
-from apis.intelligence.regime_detector import RegimeDetector
+from apis.data.streams import get_ripple_data
+from apis.data.synthesis import add_technical_indicators
 
 class APIS:
     """
-    The complete system orchestrator for a stable simulation environment.
+    The complete system orchestrator, with the intelligent brain reactivated.
     """
 
-    def __init__(self, n_features=10, n_samples=1000):
-        # Define the possible actions
+    def __init__(self, start_date='2020-01-01', lr=0.005, train_epochs=50, evolve_epochs=10):
+        # Initialize the core components
         actions = ["predict", "learn", "evolve"]
-
         self.brain = MetaController(actions=actions)
-        self.architecture = AdaptiveNeuralArchitecture(n_inputs=n_features, n_outputs=1)
-        self.optimizer = optim.Adam(self.architecture.parameters(), lr=0.01)
+
+        # Data fetching and processing
+        raw_data = get_ripple_data(start_date)
+        processed_data = add_technical_indicators(raw_data)
+
+        # Prepare data for the model
+        self.features = processed_data.drop(columns=['Close'])
+        self.target = processed_data[['Close']]
+        self.scaler = MinMaxScaler()
+        self.features_scaled = self.scaler.fit_transform(self.features)
+
+        # Initialize architecture after knowing the number of features
+        self.architecture = AdaptiveNeuralArchitecture(n_inputs=self.features_scaled.shape[1], n_outputs=1)
+        self.optimizer = optim.Adam(self.architecture.parameters(), lr=lr)
         self.loss_fn = nn.MSELoss()
 
         # System state
-        self.causal_graph = None
-        self.last_performance = 1.0 # Using Mean Squared Error, so higher is worse
-        self.X_train, self.y_train, self.X_test, self.y_test = self._generate_synthetic_data(n_samples, n_features)
+        self.last_performance = 1.0 # Initial high MSE
+        self.train_epochs = train_epochs
+        self.evolve_epochs = evolve_epochs
 
-    def _generate_synthetic_data(self, n_samples, n_features):
-        """Generates a simple, deterministic dataset for reproducibility."""
-        np.random.seed(42)
-        X = torch.randn(n_samples, n_features)
-
-        # A simple linear relationship with some noise
-        true_weights = torch.tensor([i*0.5 for i in range(n_features)], dtype=torch.float32).unsqueeze(1)
-        y = X @ true_weights + torch.randn(n_samples, 1) * 0.1
-
-        # Split data into training and testing sets
-        return X[:800], y[:800], X[800:], y[800:]
-
-    def get_state(self):
+    def get_state(self, fold_iteration, total_iterations):
         """A more granular state representation."""
         # Performance component
-        if self.last_performance < 0.1:
+        if self.last_performance < 0.01:
             perf_state = "excellent"
-        elif self.last_performance < 0.5:
+        elif self.last_performance < 0.05:
             perf_state = "good"
         else:
             perf_state = "poor"
 
-        # Architecture complexity component (a simple proxy)
-        # We'll use the norm of the alpha parameters as a measure of complexity
-        complexity = torch.norm(self.architecture.alphas).item()
-        if complexity < 10:
-            arch_state = "simple"
+        # Progress component
+        progress = fold_iteration / total_iterations
+        if progress < 0.33:
+            progress_state = "early"
+        elif progress < 0.66:
+            progress_state = "mid"
         else:
-            arch_state = "complex"
+            progress_state = "late"
 
-        return f"performance_{perf_state}_arch_{arch_state}"
+        return f"performance_{perf_state}_progress_{progress_state}"
 
-    def make_predictions(self):
-        """Make predictions on the test set and evaluate performance."""
-        print("Action: Making predictions...")
-        self.architecture.eval() # Set model to evaluation mode
-        with torch.no_grad():
-            y_pred = self.architecture(self.X_test)
-            loss = self.loss_fn(y_pred, self.y_test)
-        self.last_performance = loss.item()
-        print(f"  -> Test MSE: {self.last_performance:.4f}")
+    def run_simulation(self, n_splits=5, n_actions_per_fold=20):
+        """
+        Main operational loop with the intelligent brain.
+        """
+        print("APIS System Initializing for Intelligent Time-Series Simulation...")
 
-    def adaptive_learning(self):
-        """Train the model on the training data."""
-        print("Action: Adaptive learning...")
-        self.architecture.train() # Set model to training mode
-        for _ in range(10): # Simplified training loop
-            self.optimizer.zero_grad()
-            y_pred = self.architecture(self.X_train)
-            loss = self.loss_fn(y_pred, self.y_train)
-            loss.backward()
-            self.optimizer.step()
-        print("  -> Model has been trained.")
+        tscv = TimeSeriesSplit(n_splits=n_splits)
 
-    def evolve_architecture(self):
-        """Evolve the model's architecture."""
-        print("Action: Evolving architecture...")
-        self.architecture.evolve_architecture(self.X_train, self.y_train)
-        print("  -> Architecture evolution complete.")
+        for fold, (train_index, test_index) in enumerate(tscv.split(self.features_scaled)):
+            print(f"\n--- Fold {fold+1}/{n_splits} ---")
 
-    def run(self, n_iterations=100):
-        """Main operational loop."""
-        print("APIS System Initializing...")
-        state = self.get_state()
-        previous_performance = self.last_performance
+            X_train, X_test = self.features_scaled[train_index], self.features_scaled[test_index]
+            y_train, y_test = self.target.iloc[train_index].values, self.target.iloc[test_index].values
 
-        for i in range(n_iterations):
-            print(f"\n--- Iteration {i+1}/{n_iterations} ---")
+            X_train_t = torch.tensor(X_train, dtype=torch.float32)
+            y_train_t = torch.tensor(y_train, dtype=torch.float32)
+            X_test_t = torch.tensor(X_test, dtype=torch.float32)
+            y_test_t = torch.tensor(y_test, dtype=torch.float32)
 
-            action = self.brain.choose_action(state)
+            previous_performance = self.last_performance
 
-            if action == "predict":
-                self.make_predictions()
-                # Reward is based on the performance improvement
-                reward = (previous_performance - self.last_performance) * 10
-                previous_performance = self.last_performance
-            elif action == "learn":
-                self.adaptive_learning()
-                # Make a prediction to see the effect of learning
-                self.make_predictions()
-                reward = (previous_performance - self.last_performance) * 10
-                previous_performance = self.last_performance
-            elif action == "evolve":
-                self.evolve_architecture()
-                # Make a prediction to see the effect of evolution
-                self.make_predictions()
-                reward = (previous_performance - self.last_performance) * 10
-                previous_performance = self.last_performance
+            for i in range(n_actions_per_fold):
+                state = self.get_state(i, n_actions_per_fold)
+                action = self.brain.choose_action(state)
 
-            next_state = self.get_state()
-            self.brain.learn(state, action, reward, next_state)
-            state = next_state
+                if action == "predict":
+                    self.architecture.eval()
+                    with torch.no_grad():
+                        y_pred = self.architecture(X_test_t)
+                        loss = self.loss_fn(y_pred, y_test_t)
+                    self.last_performance = loss.item()
+                    reward = (previous_performance - self.last_performance) * 20
+                    print(f"  -> Action: Predict | Test MSE: {self.last_performance:.6f}")
+                    previous_performance = self.last_performance
 
-            print(f"Finished action '{action}'. State: '{state}'. Reward: {reward:.2f}")
+                elif action == "learn":
+                    self.architecture.train()
+                    for _ in range(self.train_epochs):
+                        self.optimizer.zero_grad()
+                        y_pred = self.architecture(X_train_t)
+                        loss = self.loss_fn(y_pred, y_train_t)
+                        loss.backward()
+                        self.optimizer.step()
+                    reward = 0.5
+                    print("  -> Action: Learn")
+
+                elif action == "evolve":
+                    self.architecture.evolve_architecture(X_train_t, y_train_t, n_epochs=self.evolve_epochs)
+                    reward = 0.7
+                    print("  -> Action: Evolve")
+
+                next_state = self.get_state(i + 1, n_actions_per_fold)
+                self.brain.learn(state, action, reward, next_state)
 
 if __name__ == "__main__":
     apis = APIS()
-    apis.run()
+    apis.run_simulation()
