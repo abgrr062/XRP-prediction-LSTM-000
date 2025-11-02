@@ -1,53 +1,56 @@
 import numpy as np
+import pandas as pd
 
 class MetaController:
     """
     The conscious decision maker.
-
-    Responsibilities:
-    1. Monitor system performance continuously
-    2. Detect when regime changes occur
-    3. Decide when to:
-       - Collect more data
-       - Retrain models
-       - Modify architecture
-       - Switch strategies
-       - Wait for more information
-    4. Optimize for long-term learning, not short-term gains
+    Chooses actions based on a learned Q-table to maximize long-term rewards.
     """
 
-    def __init__(self):
-        self.performance_history = []
-        self.current_regime = None
-        self.exploration_rate = 0.1
+    def __init__(self, actions, learning_rate=0.1, reward_decay=0.95, e_greedy=0.9):
+        self.actions = actions  # a list
+        self.lr = learning_rate
+        self.gamma = reward_decay
+        self.epsilon = e_greedy
+        self.q_table = pd.DataFrame(columns=self.actions, dtype=np.float64)
 
-    def decide_next_action(self, current_state: dict):
+    def choose_action(self, observation):
         """
-        Metacognitive decision making.
-        Returns: action to take ("collect", "train", "predict", "wait", "evolve")
+        Choose action from Q-table.
         """
-
-        # Simple rule-based system for now
-        if len(self.performance_history) > 10:
-            # If performance is degrading, retrain
-            if self.performance_history[-1] < self.performance_history[-2]:
-                return "train"
-
-        # If there is no model, train
-        if not current_state.get("model"):
-            return "train"
-
-        # If there is a model, predict
-        return "predict"
-
-    def should_explore(self):
-        """
-        Balance exploration vs exploitation.
-        More exploration when uncertain, less when confident.
-        """
-
-        # Simple exploration strategy
-        if np.random.rand() < self.exploration_rate:
-            return True
+        self.check_state_exist(observation)
+        # action selection
+        if np.random.uniform() < self.epsilon:
+            # choose best action
+            state_action = self.q_table.loc[observation, :]
+            # some actions may have the same value, randomly choose on in this case
+            action = np.random.choice(state_action[state_action == np.max(state_action)].index)
         else:
-            return False
+            # choose random action
+            action = np.random.choice(self.actions)
+        return action
+
+    def learn(self, s, a, r, s_):
+        """
+        Update Q-table.
+        """
+        self.check_state_exist(s_)
+        q_predict = self.q_table.loc[s, a]
+        if s_ != 'terminal':
+            q_target = r + self.gamma * self.q_table.loc[s_, :].max()  # next state is not terminal
+        else:
+            q_target = r  # next state is terminal
+        self.q_table.loc[s, a] += self.lr * (q_target - q_predict)  # update
+
+    def check_state_exist(self, state):
+        """
+        Add state to Q-table if it doesn't exist.
+        """
+        if state not in self.q_table.index:
+            # Create a new DataFrame for the new state and concatenate it
+            new_row = pd.DataFrame(
+                [[0]*len(self.actions)],
+                index=[state],
+                columns=self.q_table.columns
+            )
+            self.q_table = pd.concat([self.q_table, new_row])

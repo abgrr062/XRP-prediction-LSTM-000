@@ -1,32 +1,43 @@
 import pytest
+import pandas as pd
 from apis.core.brain import MetaController
 
-def test_meta_controller_init():
-    mc = MetaController()
-    assert mc.exploration_rate == 0.1
-    assert mc.current_regime is None
-    assert mc.performance_history == []
+@pytest.fixture
+def actions():
+    return ["predict", "learn", "evolve", "wait"]
 
-def test_decide_next_action():
-    mc = MetaController()
+@pytest.fixture
+def mc(actions):
+    return MetaController(actions=actions)
 
-    # Test initial state
-    action = mc.decide_next_action({})
-    assert action == "train"
+def test_meta_controller_init(mc, actions):
+    assert mc.actions == actions
+    assert isinstance(mc.q_table, pd.DataFrame)
+    assert list(mc.q_table.columns) == actions
 
-    # Test with model
-    action = mc.decide_next_action({"model": True})
+def test_check_state_exist(mc):
+    mc.check_state_exist("new_state")
+    assert "new_state" in mc.q_table.index
+
+def test_choose_action_greedy(mc):
+    mc.check_state_exist("state1")
+    mc.q_table.loc["state1", "predict"] = 10
+    mc.epsilon = 1.0 # Force greedy action
+    action = mc.choose_action("state1")
     assert action == "predict"
 
-    # Test with degrading performance
-    mc.performance_history = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 9]
-    action = mc.decide_next_action({"model": True})
-    assert action == "train"
+def test_choose_action_random(mc):
+    mc.check_state_exist("state1")
+    mc.epsilon = 0.0 # Force random action
+    action = mc.choose_action("state1")
+    assert action in mc.actions
 
-def test_should_explore():
-    mc = MetaController()
-    mc.exploration_rate = 0.5
+def test_learn(mc):
+    s = "state1"
+    a = "learn"
+    r = 1
+    s_ = "state2"
 
-    # This is probabilistic, so we can't test it deterministically
-    # We can, however, check that it returns a boolean
-    assert isinstance(mc.should_explore(), bool)
+    mc.check_state_exist(s)
+    mc.learn(s, a, r, s_)
+    assert mc.q_table.loc[s, a] != 0

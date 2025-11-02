@@ -1,27 +1,38 @@
 import pytest
 import numpy as np
+import time
 from apis.core.memory import AdaptiveMemory
 
-def test_adaptive_memory_init():
-    am = AdaptiveMemory()
-    assert am.memory == []
+@pytest.fixture
+def am():
+    return AdaptiveMemory()
 
-def test_store_and_retrieve():
-    am = AdaptiveMemory()
+def test_adaptive_memory_init(am):
+    assert am.episodic_memory == []
+    assert am.semantic_memory == {}
+    assert am.procedural_memory == {}
 
-    # Store some memories
-    am.store_episode(np.array([1, 2, 3]), "action1", "outcome1")
-    am.store_episode(np.array([4, 5, 6]), "action2", "outcome2")
-    am.store_episode(np.array([1, 2, 4]), "action3", "outcome3")
+def test_store_and_retrieve_episodes(am):
+    # Store some episodes
+    am.store_episode("Market is bullish", "buy", "profit", time.time())
+    am.store_episode("Market is bearish", "sell", "profit", time.time())
+    am.store_episode("Market is sideways", "wait", "neutral", time.time())
 
-    # Retrieve similar memories
-    similar_memories = am.retrieve_similar(np.array([1, 2, 3]))
+    # Retrieve similar episodes
+    similar_episodes = am.retrieve_similar_episodes("The market is going up")
 
-    # Check that the most similar memory is the first one
-    assert similar_memories[0]["action"] == "action1"
+    # Check that the most similar episode is the "bullish" one
+    assert similar_episodes[0]["context_text"] == "Market is bullish"
 
-    # Check that the second most similar memory is the third one
-    assert similar_memories[1]["action"] == "action3"
+def test_semantic_memory(am):
+    am.add_semantic_concept("bull market", "A period of rising stock prices.")
+    concept = am.get_semantic_concept("bull market")
+    assert concept is not None
+    assert "definition" in concept
+    assert "embedding" in concept
 
-    # Check that the least similar memory is the second one
-    assert similar_memories[2]["action"] == "action2"
+def test_procedural_memory(am):
+    strategy = ["step1: analyze", "step2: execute"]
+    am.add_procedural_strategy("trading_strategy_A", strategy)
+    retrieved_strategy = am.get_procedural_strategy("trading_strategy_A")
+    assert retrieved_strategy == strategy
